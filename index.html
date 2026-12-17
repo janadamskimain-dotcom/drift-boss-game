@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#081216">
+  <link rel="icon" href="data:,">
+  <title>Drift Boss — One tap. One more run.</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f5f5ee;
+      --muted: #91a4a4;
+      --lime: #d7ff56;
+      --panel: rgba(15, 29, 32, .88);
+      --line: rgba(218, 255, 242, .12);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+    body {
+      background: #081216;
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      touch-action: manipulation;
+      user-select: none;
+    }
+    button { font: inherit; color: inherit; }
+    .game {
+      position: relative; width: 100%; height: 100%; min-height: 100dvh;
+      overflow: hidden; isolation: isolate;
+      background: radial-gradient(ellipse at 50% 33%, #173135 0%, #0c1b20 53%, #071115 100%);
+    }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .grain {
+      position: absolute; inset: 0; pointer-events: none; opacity: .13; z-index: 1;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.16'/%3E%3C/svg%3E");
+      mix-blend-mode: soft-light;
+    }
+    .topbar {
+      position: absolute; z-index: 3; left: max(22px, env(safe-area-inset-left)); right: max(22px, env(safe-area-inset-right));
+      top: max(18px, env(safe-area-inset-top)); display: flex; align-items: center; justify-content: space-between;
+      pointer-events: none;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 900; letter-spacing: .16em; }
+    .brand-mark { width: 29px; height: 29px; display: grid; place-items: center; border: 1px solid rgba(215,255,86,.5); border-radius: 9px; color: var(--lime); font-size: 15px; }
+    .best { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .12em; }
+    .best strong { color: var(--ink); margin-left: 6px; font-size: 15px; }
+    .hud { position: absolute; z-index: 3; top: max(74px, calc(env(safe-area-inset-top) + 60px)); left: 0; right: 0; text-align: center; pointer-events: none; display: none; }
+    .hud-score { font-size: clamp(42px, 8vw, 70px); line-height: 1; font-weight: 950; letter-spacing: -.07em; text-shadow: 0 4px 26px #0008; }
+    .hud-label { color: var(--lime); font-size: 10px; font-weight: 900; letter-spacing: .24em; margin-top: 6px; }
+    .hud-streak { color: #b6c8c3; font-size: 12px; margin-top: 9px; letter-spacing: .06em; }
+    .panel {
+      position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      width: min(440px, calc(100vw - 36px)); max-height: calc(100dvh - 112px); overflow-y: auto;
+      padding: clamp(22px, 5vw, 34px); border: 1px solid var(--line); border-radius: 24px;
+      background: linear-gradient(145deg, rgba(20,37,40,.93), rgba(9,20,24,.94));
+      box-shadow: 0 26px 90px #0008, inset 0 1px #ffffff0a; backdrop-filter: blur(18px);
+      text-align: center; transition: opacity .25s, transform .25s;
+    }
+    .panel.hidden { opacity: 0; pointer-events: none; transform: translate(-50%, -46%) scale(.98); }
+    .eyebrow { color: var(--lime); font-size: 10px; font-weight: 900; letter-spacing: .24em; text-transform: uppercase; }
+    h1 { margin: 10px 0 8px; font-size: clamp(35px, 9vw, 55px); line-height: .96; letter-spacing: -.075em; font-weight: 950; }
+    h1 span { color: var(--lime); }
+    .intro { max-width: 325px; margin: 0 auto; color: #a9b9b5; font-size: 13px; line-height: 1.55; }
+    .car-showcase { height: 104px; position: relative; margin: 8px auto 10px; display: grid; place-items: center; }
+    .car-showcase:before { content: ""; position: absolute; width: 180px; height: 42px; border-radius: 50%; background: #d7ff5619; filter: blur(20px); }
+    .car-icon { position: relative; font-size: 75px; transform: rotate(-8deg); filter: drop-shadow(0 10px 12px #0008); transition: color .2s; }
+    .car-title { font-size: 17px; font-weight: 850; letter-spacing: -.02em; }
+    .car-desc { color: var(--muted); font-size: 11px; margin-top: 3px; }
+    .car-picker { display: flex; justify-content: center; gap: 9px; margin: 17px 0 18px; }
+    .car-option {
+      flex: 1; min-height: 58px; padding: 9px 5px; background: #ffffff06; border: 1px solid var(--line);
+      border-radius: 13px; cursor: pointer; transition: .18s ease; touch-action: manipulation;
+    }
+    .car-option.active { border-color: #d7ff5680; background: #d7ff5610; box-shadow: inset 0 0 0 1px #d7ff5614; }
+    .car-option b { display: block; font-size: 11px; }
+    .car-option span { display: block; color: var(--muted); font-size: 9px; margin-top: 3px; }
+    .primary {
+      width: 100%; min-height: 53px; border: 0; border-radius: 14px; cursor: pointer;
+      background: var(--lime); color: #10170a; font-size: 12px; font-weight: 950; letter-spacing: .14em;
+      box-shadow: 0 7px 25px #d7ff5626; transition: transform .12s, filter .12s;
+    }
+    .primary:active { transform: scale(.98); filter: brightness(.92); }
+    .tip { margin-top: 13px; color: #728783; font-size: 10px; letter-spacing: .05em; }
+    .tip kbd { color: #c9d6d1; background: #ffffff12; border: 1px solid #ffffff1a; border-radius: 4px; padding: 2px 5px; }
+    .game-controls {
+      position: absolute; z-index: 3; left: 50%; bottom: max(23px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+      display: none; align-items: center; gap: 13px; pointer-events: none;
+    }
+    .drift-button {
+      pointer-events: auto; width: 150px; height: 62px; border-radius: 18px; border: 1px solid #e8ff8a75;
+      background: linear-gradient(180deg, #dfff68, #b9ec35); color: #18200d; font-size: 12px; font-weight: 950; letter-spacing: .15em;
+      box-shadow: 0 8px 27px #b5e83d30, inset 0 1px #ffffffa6; touch-action: none;
+    }
+    .drift-button:active, .drift-button.pressed { transform: scale(.96); filter: brightness(.92); }
+    .control-hint { color: #c1d0ca; font-size: 10px; text-align: left; line-height: 1.45; text-shadow: 0 2px 8px #000; }
+    .turn-indicator { color: var(--lime); font-size: 10px; font-weight: 900; letter-spacing: .15em; }
+    .toast { position: absolute; z-index: 3; top: 31%; left: 50%; transform: translate(-50%, 7px); opacity: 0; transition: .2s; pointer-events: none; color: var(--lime); font-size: 11px; font-weight: 950; letter-spacing: .2em; text-shadow: 0 2px 12px #000; }
+    .toast.show { transform: translate(-50%, 0); opacity: 1; }
+    @media (max-height: 600px) {
+      .panel { padding: 18px 24px; width: min(410px, calc(100vw - 30px)); }
+      .car-showcase { height: 64px; margin: 0 auto 4px; }
+      .car-icon { font-size: 58px; }
+      .car-picker { margin: 11px 0 12px; }
+      .intro { font-size: 12px; }
+      .primary { min-height: 47px; }
+      .tip { margin-top: 9px; }
+      .hud { top: 61px; }
+      .hud-score { font-size: 48px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="game" aria-label="Drift Boss game">
+    <canvas id="scene" aria-label="Game track"></canvas>
+    <div class="grain"></div>
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">↗</span> DRIFT BOSS</div>
+      <div class="best">BEST <strong id="bestScore">0</strong></div>
+    </header>
+    <section class="hud" id="hud" aria-live="polite">
+      <div class="hud-score" id="score">0</div>
+      <div class="hud-label">DISTANCE</div>
+      <div class="hud-streak" id="streak">Clean drifts: 0</div>
+    </section>
+    <div class="toast" id="toast">NICE DRIFT!</div>
+    <section class="panel" id="panel" aria-live="polite">
+      <div class="eyebrow" id="eyebrow">ONE TAP. ONE MORE RUN.</div>
+      <h1 id="heading">DRIFT<br><span>BOSS</span></h1>
+      <p class="intro" id="intro">Stay on the track, hit every corner, and see how far your drift can take you.</p>
+      <div class="car-showcase"><div class="car-icon" id="carIcon">🚙</div></div>
+      <div class="car-title" id="carTitle">Street Runner</div>
+      <div class="car-desc" id="carDesc">Balanced speed · easy to handle</div>
+      <div class="car-picker" id="carPicker">
+        <button class="car-option active" data-car="street"><b>STREET</b><span>Balanced</span></button>
+        <button class="car-option" data-car="turbo"><b>TURBO</b><span>Fast</span></button>
+        <button class="car-option" data-car="cruiser"><b>CRUISER</b><span>Chill</span></button>
+      </div>
+      <button class="primary" id="startButton">START YOUR ENGINE&nbsp; ↗</button>
+      <div class="tip" id="tip">Tap <kbd>DRIFT</kbd> at the corner · or press <kbd>SPACE</kbd></div>
+    </section>
+    <div class="game-controls" id="controls">
+      <div class="control-hint"><div class="turn-indicator" id="turnIndicator">CORNER AHEAD</div>Tap when the road bends</div>
+      <button class="drift-button" id="driftButton" aria-label="Drift around the upcoming corner">DRIFT&nbsp; ↗</button>
+    </div>
+  </main>
+  <script>
+    (() => {
+      "use strict";
+      const canvas = document.getElementById("scene");
+      const ctx = canvas.getContext("2d", { alpha: false });
+      const panel = document.getElementById("panel");
+      const hud = document.getElementById("hud");
+      const controls = document.getElementById("controls");
+      const scoreEl = document.getElementById("score");
+      const streakEl = document.getElementById("streak");
+      const bestEl = document.getElementById("bestScore");
+      const toast = document.getElementById("toast");
+      const cars = {
+        street: { name: "Street Runner", desc: "Balanced speed · easy to handle", icon: "🚙", color: "#d7ff56", speed: 205 },
+        turbo: { name: "Turbo GT", desc: "Fastest on the road · nail the timing", icon: "🏎️", color: "#ff766a", speed: 270 },
+        cruiser: { name: "Night Cruiser", desc: "Take it smooth · extra time to drift", icon: "🚕", color: "#70d7ff", speed: 155 }
+      };
+      let selectedCar = "street";
+      let running = false, ended = false, distance = 0, streak = 0, best = 0;
+      let elapsed = 0, driftQueued = false, toastTimer = 0;
+      let segments = [], currentIndex = 0, playerAlong = 0, lastTime = 0;
+      let carAngle = 0, driftFx = 0, dpr = 1, width = 0, height = 0, stars = [];
+      try { best = Number(localStorage.getItem("driftBossBest") || 0); } catch (_) {}
+      bestEl.textContent = best;
+
+      const resize = () => {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = canvas.clientWidth; height = canvas.clientHeight;
+        canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        stars = Array.from({ length: Math.floor(width * height / 8500) }, () => ({
+          x: Math.random() * width, y: Math.random() * height, r: Math.random() * 1.2 + .25, a: Math.random() * .28 + .07
+        }));
+        draw();
+      };
+      window.addEventListener("resize", resize);
+      window.addEventListener("orientationchange", () => setTimeout(resize, 120));
+
+      function project(point, camera) {
+        const dx = point.x - camera.x, dy = point.y - camera.y;
+        return { x: width * .5 + (dx - dy) * .68, y: height * .53 + (dx + dy) * .31 };
+      }
+      function makeSegment(x, y, dir, len, turn) {
+        const vx = dir === 0 ? 1 : dir === 1 ? 0 : dir === 2 ? -1 : 0;
+        const vy = dir === 0 ? 0 : dir === 1 ? 1 : dir === 2 ? 0 : -1;
+        return { x, y, dir, len, turn, vx, vy };
+      }
+      function extendTrack() {
+        const last = segments[segments.length - 1];
+        let nextDir = (last.dir + last.turn + 4) % 4;
+        const nx = last.x + last.vx * last.len;
+        const ny = last.y + last.vy * last.len;
+        const turn = Math.random() < .5 ? 1 : -1;
+        segments.push(makeSegment(nx, ny, nextDir, 255 + Math.random() * 55, turn));
+      }
+      function startGame() {
+        running = true; ended = false; distance = 0; streak = 0; elapsed = 0;
+        driftQueued = false; currentIndex = 0; playerAlong = 0; carAngle = 0; driftFx = 0;
+        segments = [makeSegment(0, 0, 0, 280, Math.random() < .5 ? 1 : -1)];
+        for (let i = 0; i < 9; i++) extendTrack();
+        panel.classList.add("hidden"); hud.style.display = "block"; controls.style.display = "flex";
+        scoreEl.textContent = "0"; streakEl.textContent = "Clean drifts: 0";
+        lastTime = performance.now();
+      }
+      function finishGame() {
+        if (!running) return;
+        running = false; ended = true; driftQueued = false;
+        const result = Math.floor(distance);
+        if (result > best) {
+          best = result; bestEl.textContent = best;
+          try { localStorage.setItem("driftBossBest", String(best)); } catch (_) {}
+        }
+        hud.style.display = "none"; controls.style.display = "none";
+        document.getElementById("eyebrow").textContent = result >= best && result > 0 ? "NEW PERSONAL BEST" : "RUN COMPLETE";
+        document.getElementById("heading").innerHTML = `NICE<br><span>RUN.</span>`;
+        document.getElementById("intro").textContent = `You made it ${result}m with ${streak} clean ${streak === 1 ? "drift" : "drifts"}. Pick a car and go again.`;
+        document.getElementById("startButton").textContent = "TAKE ANOTHER RUN  ↗";
+        document.getElementById("tip").innerHTML = 'Tap <kbd>DRIFT</kbd> at the corner · or press <kbd>SPACE</kbd>';
+        panel.classList.remove("hidden");
+      }
+      function drift() {
+        if (!running || driftQueued) return;
+        driftQueued = true;
+        const seg = segments[currentIndex];
+        const remaining = seg.len - playerAlong;
+        const timingWindow = cars[selectedCar].speed * .86;
+        if (remaining > timingWindow + 65) {
+          driftQueued = false;
+          flashToast("TOO EARLY!");
+          return;
+        }
+        if (remaining < 5) {
+          driftQueued = false;
+          return;
+        }
+        flashToast("NICE DRIFT!");
+      }
+      function flashToast(text) {
+        toast.textContent = text; toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove("show"), 650);
+      }
+      function move(dt) {
+        const car = cars[selectedCar], speed = car.speed;
+        const seg = segments[currentIndex];
+        const remaining = seg.len - playerAlong;
+        const window = speed * .86;
+        if (remaining <= window && !driftQueued) {
+          document.getElementById("turnIndicator").textContent = "DRIFT NOW!";
+        } else {
+          document.getElementById("turnIndicator").textContent = "CORNER AHEAD";
+        }
+        playerAlong += speed * dt;
+        distance += speed * dt * .105;
+        if (playerAlong >= seg.len) {
+          if (!driftQueued) { finishGame(); return; }
+          playerAlong -= seg.len;
+          currentIndex++;
+          streak++;
+          driftQueued = false;
+          carAngle += seg.turn * Math.PI / 2;
+          driftFx = .32;
+          scoreEl.textContent = Math.floor(distance);
+          streakEl.textContent = `Clean drifts: ${streak}`;
+          if (currentIndex + 5 >= segments.length) extendTrack();
+          if (currentIndex > 0) segments.splice(0, 1), currentIndex--;
+        }
+        driftFx = Math.max(0, driftFx - dt);
+        elapsed += dt;
+      }
+      function playerWorld() {
+        const s = segments[currentIndex];
+        return { x: s.x + s.vx * playerAlong, y: s.y + s.vy * playerAlong, dir: s.dir };
+      }
+      function draw() {
+        if (!width || !height) return;
+        const bg = ctx.createLinearGradient(0, 0, 0, height);
+        bg.addColorStop(0, "#10262a"); bg.addColorStop(.58, "#0b1c20"); bg.addColorStop(1, "#071216");
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, width, height);
+        for (const star of stars) {
+          ctx.globalAlpha = star.a; ctx.fillStyle = "#d9f6e8"; ctx.beginPath(); ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        const world = running && segments.length ? playerWorld() : { x: 0, y: 0 };
+        const camera = { x: world.x, y: world.y };
+        const roadWidth = Math.min(115, Math.max(83, width * .22));
+        const ordered = running ? segments.slice(currentIndex, currentIndex + 8) : [
+          makeSegment(-350, 20, 0, 340, 1), makeSegment(-10, 20, 0, 280, -1), makeSegment(270, 20, 1, 280, 1), makeSegment(270, 300, 0, 300, -1)
+        ];
+        for (let i = 0; i < ordered.length; i++) {
+          const s = ordered[i];
+          const a = project({ x: s.x, y: s.y }, camera);
+          const b = project({ x: s.x + s.vx * s.len, y: s.y + s.vy * s.len }, camera);
+          const px = s.vy, py = -s.vx;
+          const offX = (px - py) * roadWidth * .5, offY = (px + py) * roadWidth * .5;
+          ctx.beginPath(); ctx.moveTo(a.x + offX + 7, a.y + offY + 9); ctx.lineTo(b.x + offX + 7, b.y + offY + 9);
+          ctx.lineTo(b.x - offX + 7, b.y - offY + 9); ctx.lineTo(a.x - offX + 7, a.y - offY + 9); ctx.closePath();
+          ctx.fillStyle = "#0209097a"; ctx.fill();
+          ctx.beginPath(); ctx.moveTo(a.x + offX, a.y + offY); ctx.lineTo(b.x + offX, b.y + offY);
+          ctx.lineTo(b.x - offX, b.y - offY); ctx.lineTo(a.x - offX, a.y - offY); ctx.closePath();
+          ctx.fillStyle = i === 0 ? "#334448" : "#29383b"; ctx.fill();
+          ctx.strokeStyle = "#d7ff563e"; ctx.lineWidth = 2; ctx.stroke();
+          ctx.setLineDash([6, 9]); ctx.strokeStyle = "#e7f1dc32"; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]);
+          if (running && i === 0) {
+            const corner = project({ x: s.x + s.vx * s.len, y: s.y + s.vy * s.len }, camera);
+            const remain = s.len - playerAlong;
+            if (remain < cars[selectedCar].speed * 1.8) {
+              ctx.beginPath(); ctx.arc(corner.x, corner.y, 13 + Math.sin(elapsed * 8) * 2, 0, Math.PI * 2);
+              ctx.strokeStyle = "#d7ff56"; ctx.lineWidth = 2; ctx.stroke();
+              ctx.fillStyle = "#d7ff56"; ctx.font = "900 9px system-ui"; ctx.textAlign = "center"; ctx.fillText("DRIFT", corner.x, corner.y - 22);
+            }
+          }
+        }
+        if (running) drawCar(project(world, camera), world.dir);
+        else if (!ended) drawCar({ x: width * .5, y: height * .56 }, 0);
+      }
+      function drawCar(pos, dir) {
+        ctx.save(); ctx.translate(pos.x, pos.y - 6);
+        const visualAngle = running ? dir * Math.PI / 2 + (driftFx > 0 ? -.22 * Math.sign(segments[currentIndex].turn) : 0) : -.12;
+        ctx.rotate(visualAngle);
+        ctx.fillStyle = "#050b0dbb";
+        roundRect(ctx, -15, -23, 33, 54, 9); ctx.fill();
+        ctx.fillStyle = cars[selectedCar].color;
+        roundRect(ctx, -17, -27, 34, 52, 9); ctx.fill();
+        ctx.fillStyle = "#17282b";
+        roundRect(ctx, -12, -16, 24, 21, 6); ctx.fill();
+        ctx.fillStyle = "#bce4d9";
+        roundRect(ctx, -10, -14, 20, 10, 4); ctx.fill();
+        ctx.fillStyle = "#f3f4dc";
+        ctx.fillRect(-13, -25, 7, 3); ctx.fillRect(6, -25, 7, 3);
+        ctx.fillStyle = "#ff6767";
+        ctx.fillRect(-13, 21, 7, 3); ctx.fillRect(6, 21, 7, 3);
+        ctx.fillStyle = "#101719";
+        ctx.fillRect(-20, -17, 4, 10); ctx.fillRect(16, -17, 4, 10);
+        ctx.fillRect(-20, 11, 4, 10); ctx.fillRect(16, 11, 4, 10);
+        ctx.restore();
+      }
+      function roundRect(c, x, y, w, h, r) {
+        c.beginPath(); c.roundRect(x, y, w, h, r);
+      }
+      function frame(now) {
+        const dt = Math.min((now - lastTime) / 1000, .04);
+        lastTime = now;
+        if (running) move(dt);
+        draw();
+        requestAnimationFrame(frame);
+      }
+      document.getElementById("startButton").addEventListener("click", () => {
+        document.getElementById("carPicker").style.display = "";
+        document.getElementById("carTitle").style.display = "";
+        document.getElementById("carDesc").style.display = "";
+        document.getElementById("eyebrow").textContent = "ONE TAP. ONE MORE RUN.";
+        document.getElementById("heading").innerHTML = "DRIFT<br><span>BOSS</span>";
+        document.getElementById("intro").textContent = "Stay on the track, hit every corner, and see how far your drift can take you.";
+        document.getElementById("startButton").textContent = "START YOUR ENGINE  ↗";
+        document.getElementById("tip").innerHTML = 'Tap <kbd>DRIFT</kbd> at the corner · or press <kbd>SPACE</kbd>';
+        startGame();
+      });
+      document.querySelectorAll(".car-option").forEach(button => button.addEventListener("click", () => {
+        selectedCar = button.dataset.car;
+        document.querySelectorAll(".car-option").forEach(option => option.classList.toggle("active", option === button));
+        document.getElementById("carIcon").textContent = cars[selectedCar].icon;
+        document.getElementById("carIcon").style.color = cars[selectedCar].color;
+        document.getElementById("carTitle").textContent = cars[selectedCar].name;
+        document.getElementById("carDesc").textContent = cars[selectedCar].desc;
+      }));
+      const driftButton = document.getElementById("driftButton");
+      driftButton.addEventListener("pointerdown", event => { event.preventDefault(); driftButton.classList.add("pressed"); drift(); });
+      ["pointerup", "pointercancel", "pointerleave"].forEach(name => driftButton.addEventListener(name, () => driftButton.classList.remove("pressed")));
+      window.addEventListener("keydown", event => {
+        if (event.code === "Space" || event.code === "ArrowUp") { event.preventDefault(); drift(); }
+      });
+      resize();
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
